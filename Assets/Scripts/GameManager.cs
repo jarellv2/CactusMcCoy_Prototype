@@ -2,65 +2,95 @@ using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class GameManager : MonoBehaviour
+public class GameManager : Subject
 {
     public static GameManager Instance { get; private set; }
 
-    public int playerHealth = 100;
+    [SerializeField] private int playerHealth = 100;
     public bool hasKey = false;
     public bool isGameOver = false;
     public bool isLevelComplete = false;
 
+    public int CurrentHealth => playerHealth;
+    public bool HasKey => hasKey;
+    public bool IsGameOver => isGameOver;
+    public bool IsLevelComplete => isLevelComplete;
+    public bool IsBurstMode { get; private set; }
+    public int WeaponDamage { get; private set; } = 25;
+    public bool IsDllActive { get; private set; }
+    public int EnemiesDefeated { get; private set; }
+    public string LastEventMessage { get; private set; } = "";
+
+    private HUDController _hudController;
+    private AchievementObserver _achievementObserver;
     private DateTime _sessionStartTime;
-    private DateTime _sessionEndTime;
 
     private void Awake()
     {
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
+            return;
         }
-        else
-        {
-            Instance = this;
-        }
+        Instance = this;
+
+        _hudController = GetComponent<HUDController>();
+        if (_hudController == null) _hudController = gameObject.AddComponent<HUDController>();
+
+        _achievementObserver = GetComponent<AchievementObserver>();
+        if (_achievementObserver == null) _achievementObserver = gameObject.AddComponent<AchievementObserver>();
+    }
+
+    private void OnEnable()
+    {
+        if (_hudController) Attach(_hudController);
+        if (_achievementObserver) Attach(_achievementObserver);
+    }
+
+    private void OnDisable()
+    {
+        if (_hudController) Detach(_hudController);
+        if (_achievementObserver) Detach(_achievementObserver);
     }
 
     private void Start()
     {
         Time.timeScale = 1f;
         _sessionStartTime = DateTime.Now;
-        Debug.Log("Game session start @: " + _sessionStartTime);
+        LastEventMessage = "Session started";
+        NotifyObservers();
     }
 
     private void OnApplicationQuit()
     {
-        _sessionEndTime = DateTime.Now;
-        TimeSpan timeDifference = _sessionEndTime.Subtract(_sessionStartTime);
-        Debug.Log("Game session ended @: " + _sessionEndTime);
-        Debug.Log("Game session lasted: " + timeDifference);
+        TimeSpan duration = DateTime.Now.Subtract(_sessionStartTime);
+        Debug.Log("Game session lasted: " + duration);
     }
 
     public void TakeDamage(int dmg)
     {
         if (isGameOver || isLevelComplete) return;
 
-        playerHealth -= dmg;
-        Debug.Log("Player Health: " + playerHealth);
+        playerHealth = Mathf.Max(0, playerHealth - dmg);
+        LastEventMessage = $"Player took {dmg} dmg (HP: {playerHealth})";
 
         if (playerHealth <= 0)
         {
-            playerHealth = 0;
             isGameOver = true;
             Time.timeScale = 0f;
-            Debug.Log("GAME OVER! Player died.");
+            LastEventMessage = "GAME OVER triggered";
         }
+
+        NotifyObservers();
     }
 
     public void CollectKey()
     {
+        if (hasKey) return;
+
         hasKey = true;
-        Debug.Log("Key Collected! Go to the Door.");
+        LastEventMessage = "Key collected -> Door unlocked";
+        NotifyObservers();
     }
 
     public void CompleteLevel()
@@ -69,34 +99,35 @@ public class GameManager : MonoBehaviour
 
         isLevelComplete = true;
         Time.timeScale = 0f;
-        Debug.Log("LEVEL COMPLETE! Door Unlocked!");
+        LastEventMessage = "LEVEL COMPLETE!";
+        NotifyObservers();
     }
 
-    private void OnGUI()
+    public void NotifyWeaponModeChanged(bool isBurst, int damage, bool isDllActive)
     {
-        GUI.Box(new Rect(10, 10, 260, 110), "Cactus Prototype HUD");
-        GUI.Label(new Rect(20, 35, 240, 20), "Health: " + playerHealth);
-        GUI.Label(new Rect(20, 55, 240, 20), "DLL Weapon Damage: " + MyPlugin.Damage);
-        GUI.Label(new Rect(20, 75, 240, 20), "Mode (Q): " + (MyPlugin.Damage > 25 ? "Burst (3x)" : "Single"));
-        GUI.Label(new Rect(20, 95, 240, 20), "Key Collected: " + (hasKey ? "YES" : "NO"));
+        IsBurstMode = isBurst;
+        WeaponDamage = damage;
+        IsDllActive = isDllActive;
+        LastEventMessage = $"Mode: {(isBurst ? "Burst" : "Single")} | Dmg: {damage} ({(isDllActive ? "DLL" : "C#")})";
+        NotifyObservers();
+    }
 
-        if (isGameOver)
-        {
-            GUI.Box(new Rect(Screen.width / 2 - 100, Screen.height / 2 - 40, 200, 80), "GAME OVER - YOU DIED");
-            if (GUI.Button(new Rect(Screen.width / 2 - 60, Screen.height / 2, 120, 30), "Restart Level"))
-            {
-                Time.timeScale = 1f;
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-            }
-        }
-        else if (isLevelComplete)
-        {
-            GUI.Box(new Rect(Screen.width / 2 - 100, Screen.height / 2 - 40, 200, 80), "LEVEL COMPLETE!");
-            if (GUI.Button(new Rect(Screen.width / 2 - 60, Screen.height / 2, 120, 30), "Play Again"))
-            {
-                Time.timeScale = 1f;
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-            }
-        }
+    public void NotifyEnemyDefeated()
+    {
+        EnemiesDefeated++;
+        LastEventMessage = $"Enemy defeated (Total: {EnemiesDefeated})";
+        NotifyObservers();
+    }
+
+    public void LogEvent(string message)
+    {
+        LastEventMessage = message;
+        NotifyObservers();
+    }
+
+    public void RestartLevel()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

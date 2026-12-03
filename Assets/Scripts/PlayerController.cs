@@ -1,23 +1,82 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-public abstract class ICommand
+public abstract class Command
 {
-    public abstract void Execute(PlayerController player);
+    public abstract void Execute();
+    public abstract void Undo();
 }
 
-public class JumpCommand : ICommand
+public class JumpCommand : Command
 {
-    public override void Execute(PlayerController p) => p.Jump();
+    private readonly PlayerController _receiver;
+    private Vector2 _previousPosition;
+
+    public JumpCommand(PlayerController receiver) => _receiver = receiver;
+
+    public override void Execute()
+    {
+        _previousPosition = _receiver.transform.position;
+        _receiver.Jump();
+    }
+
+    public override void Undo()
+    {
+        _receiver.TeleportTo(_previousPosition);
+        GameManager.Instance?.LogEvent("Command Undo -> Restored Jump Position");
+    }
 }
 
-public class ShootCommand : ICommand
+public class SwitchFireModeCommand : Command
 {
-    public override void Execute(PlayerController p) => p.Shoot();
+    private readonly PlayerController _receiver;
+    private bool _previousMode;
+
+    public SwitchFireModeCommand(PlayerController receiver) => _receiver = receiver;
+
+    public override void Execute()
+    {
+        _previousMode = _receiver.isBurstFire;
+        _receiver.SetFireMode(!_previousMode);
+    }
+
+    public override void Undo()
+    {
+        _receiver.SetFireMode(_previousMode);
+        GameManager.Instance?.LogEvent("Command Undo -> Reverted Fire Mode");
+    }
 }
 
-public class SwitchFireModeCommand : ICommand
+public class ShootCommand : Command
 {
-    public override void Execute(PlayerController p) => p.ToggleFireMode();
+    private readonly PlayerController _receiver;
+
+    public ShootCommand(PlayerController receiver) => _receiver = receiver;
+
+    public override void Execute() => _receiver.Shoot();
+    public override void Undo() { }
+}
+
+public class CommandInvoker
+{
+    private readonly Stack<Command> _commandHistory = new Stack<Command>();
+
+    public void ExecuteCommand(Command command, bool recordForUndo = true)
+    {
+        command.Execute();
+        if (recordForUndo)
+        {
+            _commandHistory.Push(command);
+        }
+    }
+
+    public void UndoLastCommand()
+    {
+        if (_commandHistory.Count > 0)
+        {
+            _commandHistory.Pop().Undo();
+        }
+    }
 }
 
 public class PlayerController : MonoBehaviour
@@ -27,47 +86,67 @@ public class PlayerController : MonoBehaviour
     public bool isBurstFire = false;
     public int baseBulletDamage = 25;
 
-    private float facingDir = 1f;
-    private Rigidbody2D rb;
+    private float _facingDir = 1f;
+    private Rigidbody2D _rb;
+    private readonly CommandInvoker _invoker = new CommandInvoker();
 
-    private ICommand jumpCmd = new JumpCommand();
-    private ICommand shootCmd = new ShootCommand();
-    private ICommand switchModeCmd = new SwitchFireModeCommand();
-
-    void Start()
+    private void Start()
     {
-        rb = GetComponent<Rigidbody2D>();
-        MyPlugin.UpdateWeaponDamage(baseBulletDamage, isBurstFire);
+        _rb = GetComponent<Rigidbody2D>();
+        SetFireMode(isBurstFire);
     }
 
-    void Update()
+    private void Update()
     {
         float move = Input.GetAxisRaw("Horizontal");
-        if (move != 0) facingDir = Mathf.Sign(move);
-        rb.linearVelocity = new Vector2(move * moveSpeed, rb.linearVelocity.y);
+        if (move != 0) _facingDir = Mathf.Sign(move);
+        _rb.linearVelocity = new Vector2(move * moveSpeed, _rb.linearVelocity.y);
 
-        if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.Space)) jumpCmd.Execute(this);
-        if (Input.GetKeyDown(KeyCode.J) || Input.GetMouseButtonDown(0)) shootCmd.Execute(this);
-        if (Input.GetKeyDown(KeyCode.Q)) switchModeCmd.Execute(this);
+        if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.Space))
+        {
+            if (Mathf.Abs(_rb.linearVelocity.y) < 0.05f)
+            {
+                _invoker.ExecuteCommand(new JumpCommand(this));
+            }
+        }
+
+        if (Input.GetKeyDown(KeyCode.J) || Input.GetMouseButtonDown(0))
+        {
+            _invoker.ExecuteCommand(new ShootCommand(this), false);
+        }
+
+        if (Input.GetKeyDown(KeyCode.Q))
+        {
+            _invoker.ExecuteCommand(new SwitchFireModeCommand(this));
+        }
+
+        if (Input.GetKeyDown(KeyCode.Z))
+        {
+            _invoker.UndoLastCommand();
+        }
     }
 
     public void Jump()
     {
-        if (Mathf.Abs(rb.linearVelocity.y) < 0.05f)
-            rb.AddForce(Vector2.up * jumpForce, ForceMode2D.Impulse);
+        _rb.AddForce(Vector2.up * jumpForce, ForceMode2D.Impulse);
+    }
+
+    public void TeleportTo(Vector2 pos)
+    {
+        _rb.linearVelocity = Vector2.zero;
+        transform.position = pos;
     }
 
     public void Shoot()
     {
-        int currentDamage = MyPlugin.Damage;
-        ProjectileFactory.Instance.SpawnShot(transform.position, facingDir, isBurstFire, currentDamage);
+        ProjectileFactory.Instance.SpawnShot(transform.position, _facingDir, isBurstFire, MyPlugin.Damage);
     }
 
-    public void ToggleFireMode()
+    public void SetFireMode(bool burst)
     {
-        isBurstFire = !isBurstFire;
+        isBurstFire = burst;
         MyPlugin.UpdateWeaponDamage(baseBulletDamage, isBurstFire);
-        Debug.Log("Burst Mode: " + isBurstFire + " | DLL Damage: " + MyPlugin.Damage);
+        GameManager.Instance?.NotifyWeaponModeChanged(isBurstFire, MyPlugin.Damage, MyPlugin.IsDllActive);
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -79,14 +158,10 @@ public class PlayerController : MonoBehaviour
         }
         else if (other.gameObject.name == "Door")
         {
-            if (GameManager.Instance.hasKey)
-            {
+            if (GameManager.Instance.HasKey)
                 GameManager.Instance.CompleteLevel();
-            }
             else
-            {
-                Debug.Log("Door is locked! Find the Gold Key first.");
-            }
+                GameManager.Instance.LogEvent("Door locked! Find the Gold Key first.");
         }
         else if (other.gameObject.name == "Hazard")
         {
