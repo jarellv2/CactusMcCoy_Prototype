@@ -151,12 +151,12 @@ flowchart TD
 
 | Metric | Unoptimized (`Instantiate` / `Destroy`) | Optimized (`UnityEngine.Pool.ObjectPool`) | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Steady-State Spawn Time (`Stopwatch`)** | **25.88 ms** | **7.85 ms** | **~70% faster (3.3x speedup)** |
+| **Steady State Spawn Time (`Stopwatch`)** | **25.88 ms** | **7.85 ms** | **~70% faster (3.3x speedup)** |
 | **Peak Unoptimized Spike (Cold/GC)** | **240.44 ms** | **7.85 ms** | **~97% reduction (30x faster)** |
 | **60 FPS Frame Budget (`16.67 ms`)** | Exceeds budget (drops below 40 FPS) | Stays within budget (> 60 FPS) | Eliminates combat stutter |
 | **Object Lifecycle** | Allocates & destroys 500 GameObjects | Recycles 500 prewarmed instances (`SetActive`) | Zero runtime heap churn |
 
-*(In-game Profiler captures and live demonstration are included in the repository and video report.)*
+*(In game Profiler captures and live demonstration are included in the repository and video report.)*
 
 ---
 
