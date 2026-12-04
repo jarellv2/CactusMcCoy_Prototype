@@ -14,7 +14,7 @@
 - **Declaration:** I, Jarell Igene, confirm that I completed 100% of the code implementation, native C++ DLL integration, design pattern architecture, performance profiling, Unity scene design, and documentation for this final project submission.
 
 ### Interactive Media Scenario
-This project is a 2D side scrolling action platformer prototype, designed as a combat and movement tester for modular game engine architecture. The player navigates platforms and a ramp, avoids a death pit, fights patrolling/chasing enemies using Single or 3-round Burst fire (damage calculated with a native C++ DLL), collects a gold key, and reaches the locked exit door to complete the level.
+This project is a 2D side scrolling action platformer prototype, designed as a combat and movement tester for modular game engine architecture. The player navigates platforms and a ramp, avoids a death pit, fights patrolling/chasing enemies using single or 3 burst fire (damage calculated with a native C++ DLL), collects a gold key, and reaches the locked exit door to complete the level.
 
 **Controls:**
 - **A / D (or Arrow Keys):** Move Left / Right
@@ -23,7 +23,7 @@ This project is a 2D side scrolling action platformer prototype, designed as a c
 - **Q:** Toggle Single / Burst Fire Mode (C++ DLL Damage Scaling)
 - **Z:** Undo Last Command (Jump or Fire Mode Switch)
 - **P:** Toggle Object Pooling (Optimized) vs. Instantiate/Destroy (Unoptimized)
-- **T:** Run 500-Bullet Stress Test Benchmark
+- **T:** Run 500 Bullet Stress Test Benchmark
 
 ---
 
@@ -32,11 +32,11 @@ This project is a 2D side scrolling action platformer prototype, designed as a c
 | System / Script | Assignment 1 Implementation | Final Project Improvement | Why It Was Made |
 | :--- | :--- | :--- | :--- |
 | **Native C++ Plugin (`MyPlugin.cs`)** | Imported `GetDamage`/`SetDamage` which silently failed inside a `try/catch` and fell back to a hardcoded `25`. | Updated `[DllImport("CactusPlugin")]` to bind directly to the exported `CalculateWeaponDamage(int, int)` function with live `[C++ DLL]` verification on the HUD. | Ensures native C++ cross-language marshaling actually executes at runtime when toggling fire modes (`25` vs `50` damage). |
-| **Command Pattern (`PlayerController.cs`)** | Basic `ICommand` with `Execute(PlayerController)` only; no history or rollback. | Upgraded to abstract `Command` with `Execute()` and `Undo()`, paired with a dedicated `CommandInvoker` history `Stack<Command>` bound to `[Z]`. | Decouples input invocation from execution while enabling undo/rollback of jumps and fire-mode switches. |
-| **Singleton (`GameManager.cs`)** | Monolithic manager storing session state AND rendering the entire `OnGUI()` HUD directly every frame. | Converted `GameManager` into an Observer `Subject` and moved all HUD rendering out into `HUDController`. | Eliminates tight coupling between core game rules and UI presentation. |
+| **Command Pattern (`PlayerController.cs`)** | Basic `ICommand` with `Execute(PlayerController)` only there's no history or rollback. | Upgraded to abstract `Command` with `Execute()` and `Undo()`, paired with a dedicated `CommandInvoker` history `Stack<Command>` bound to `[Z]`. | Decouples input invocation from execution while enabling undo/rollback of jumps and fire-mode switches. |
+| **Singleton (`GameManager.cs`)** | Monolithic manager storing session state AND rendering the entire `OnGUI()` HUD directly every frame. | Converted `GameManager` into an Observer `Subject` and moved all HUD rendering out into `HUDController`. | Eliminates coupling between core game rules and UI. |
 | **Factory (`ProjectileFactory.cs`)** | Called raw `Instantiate(bulletPrefab)` on every shot and `Destroy(b, 2f)` on timeout/impact. | Upgraded into a pooled Factory backed by `UnityEngine.Pool.ObjectPool<Bullet>` with runtime profiling hooks. | Prevents repetitive heap allocations and Garbage Collector spikes during burst combat. |
 
-*(See repository screenshots for before and after visual evidence of the HUD, Enemy AI, and Unity Profiler comparisons.)*
+*(repository has screenshots for before and after visual evidence of the HUD, Enemy AI, and Unity Profiler comparisons.)*
 
 ---
 
@@ -48,7 +48,7 @@ This project is a 2D side scrolling action platformer prototype, designed as a c
 
 ### Dirty Flag (`HUDController.cs`)
 - **How It Was Implemented:** `HUDController` maintains a boolean `_isDirty` flag and cached HUD strings (`_cachedHealthLabel`, `_cachedWeaponLabel`, `_cachedModeLabel`, `_cachedKeyLabel`). `SetDirty()` is only triggered when `Notify(Subject)` receives an update from `GameManager`. Inside `Update()`, strings are only rebuilt when `_isDirty == true`, then cleared back to `false`.
-- **Why & Benefit:** Avoids allocating new concatenated strings every frame during `Update()`/`OnGUI()` when player stats haven't changed.
+- **Why & Benefit:** Prevents the hud from rebuilding new strings in `Update()`/`OnGUI()` when player stats haven't changed.
 
 ```mermaid
 flowchart TD
@@ -70,8 +70,8 @@ flowchart TD
 ## 4. Observer & State Patterns
 
 ### Observer Pattern (`Subject.cs`, `Observer.cs`, `GameManager.cs`, `HUDController.cs`, `AchievementObserver.cs`)
-- **How It Was Implemented:** Follows a classic one-to-many Subject/Observer architecture. Abstract `Subject` maintains an `ArrayList` of observers with `Attach()`, `Detach()`, and `NotifyObservers()`. `GameManager` inherits from `Subject`, attaches two independent `Observer` components (`HUDController` and `AchievementObserver`) in `OnEnable()`, and detaches them in `OnDisable()` to prevent memory leaks. Whenever health, weapon mode, kills, key status, or win/loss state changes, `GameManager` calls `NotifyObservers()`.
-- **Why & Benefit:** `GameManager` never directly calls UI or achievement methods—it simply announces that game state changed. Both `HUDController` (updating HUD + low-health warning + live event log) and `AchievementObserver` (unlocking *First Blood*, *Key Master*, and *Stage Clear*) react independently, making it easy to add audio or VFX observers later without modifying `GameManager`.
+- **How It Was Implemented:** uses a one to many Subject/Observer architecture. Abstract `Subject` maintains an `ArrayList` of observers with `Attach()`, `Detach()`, and `NotifyObservers()`. `GameManager` inherits from `Subject`, attaches two independent `Observer` components (`HUDController` and `AchievementObserver`) in `OnEnable()`, and detaches them in `OnDisable()` to prevent memory leaks. Whenever health, weapon mode, kills, key status, or win/loss state changes, `GameManager` calls `NotifyObservers()`.
+- **Why & Benefit:** `GameManager` never directly calls UI or achievement methods, instead it simply announces that game state changed. Both `HUDController` (updating HUD + low health warning + event log) and `AchievementObserver` (unlocking *First Blood*, *Key Master*, and *Stage Clear*) react independently, making it easy to add audio or VFX observers later without modifying `GameManager`.
 
 ```mermaid
 classDiagram
@@ -115,7 +115,7 @@ classDiagram
 
 ### State Pattern (`EnemyPatrol.cs`, `EnemyPatrolState.cs`, `EnemyChaseState.cs`, `EnemyDeadState.cs`)
 - **How It Was Implemented:** Enemies use an `IEnemyState` interface (`Handle(EnemyPatrol)`) managed by an `EnemyStateContext` (`CurrentState`, `Transition(IEnemyState)`). Each behavior (`EnemyPatrolState`, `EnemyChaseState`, `EnemyDeadState`) is encapsulated in its own `MonoBehaviour` state class attached in `Start()`. `EnemyPatrol.CanDetectPlayer()` checks both horizontal range and vertical platform height (`maxVerticalDetect`) so enemies only chase players on the same platform without clipping through walls.
-- **Why & Benefit:** Eliminates messy, hard-to-scale `if/else` or `switch` blocks in `EnemyPatrol.Update()`. Each state has its own movement and color tint (default color in `Patrol`, red tint in `Chase`, deactivation + kill notification in `Dead`), making new states (e.g., Attack or Stunned) trivial to add.
+- **Why & Benefit:** Eliminates messy `if/else` or `switch` blocks in `EnemyPatrol.Update()`. Each state has its own movement and color tint (default color in `Patrol`, red tint in `Chase`, deactivation + kill notification in `Dead`), making new states (Attack or Stunned) easy to add.
 
 ```mermaid
 stateDiagram-v2
@@ -132,7 +132,7 @@ stateDiagram-v2
 ## 5. Performance Profiling
 
 ### Methodology (`ProjectileFactory.RunStressTest()`)
-To measure the exact impact of Object Pooling, `ProjectileFactory` provides a live toggle (`[P]`) between **Unoptimized (`Instantiate`/`Destroy`)** and **Optimized (`ObjectPool<Bullet>`)**, plus a stress-test trigger (`[T]`) that spawns **500 bullets** in a single frame. Both paths are wrapped in `UnityEngine.Profiling.Profiler.BeginSample()` / `EndSample()` markers alongside `System.Diagnostics.Stopwatch` and `GC.GetTotalMemory()` measurements for live Unity Profiler inspection.
+To measure the exact impact of Object Pooling, `ProjectileFactory` makes a toggle (`[P]`) between **Unoptimized (`Instantiate`/`Destroy`)** and **Optimized (`ObjectPool<Bullet>`)**, plus a stress test trigger (`[T]`) that spawns **500 bullets** in a single frame. Both paths are wrapped in `UnityEngine.Profiling.Profiler.BeginSample()` / `EndSample()` markers alongside `System.Diagnostics.Stopwatch` and `GC.GetTotalMemory()` measurements for live Unity Profiler inspection.
 
 ```mermaid
 flowchart TD
@@ -151,10 +151,10 @@ flowchart TD
 
 | Metric | Unoptimized (`Instantiate` / `Destroy`) | Optimized (`UnityEngine.Pool.ObjectPool`) | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Steady State Spawn Time (`Stopwatch`)** | **25.88 ms** | **7.85 ms** | **~70% faster (3.3x speedup)** |
-| **Peak Unoptimized Spike (Cold/GC)** | **240.44 ms** | **7.85 ms** | **~97% reduction (30x faster)** |
-| **60 FPS Frame Budget (`16.67 ms`)** | Exceeds budget (drops below 40 FPS) | Stays within budget (> 60 FPS) | Eliminates combat stutter |
-| **Object Lifecycle** | Allocates & destroys 500 GameObjects | Recycles 500 prewarmed instances (`SetActive`) | Zero runtime heap churn |
+| **Steady State Spawn Time (`Stopwatch`)** | **25.88 ms** | **7.85 ms** | **3.3x faster** |
+| **Peak Unoptimized Spike (Cold/GC)** | **240.44 ms** | **7.85 ms** | **30x faster** |
+| **60 FPS Frame Budget (`16.67 ms`)** | Exceeds budget (drops below 40 FPS) | Stays within budget (> 60 FPS) | Stops combat stutter |
+| **Object Lifecycle** | Allocates & destroys 500 GameObjects | Recycles 500 prewarmed instances (`SetActive`) | No repeated object creation/destruction |
 
 *(In game Profiler captures and live demonstration are included in the repository and video report.)*
 
