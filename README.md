@@ -1,118 +1,168 @@
-# INFR 3110U - Game Engine Design & Implementation: Project Progression
-**Project Title:** Cactus McCoy 2D Action-Platformer Prototype  
-**Engine:** Unity 6 (2D Built-In Render Pipeline) & Visual Studio 2022 (C++ x64 Native DLL)
+# INFR 3110U - Game Engine Design & Implementation: Final Project
+
+**Project Title:** Cactus McCoy Prototype  
+**Engine:** Unity 6 (2D Built-In Render Pipeline) & Visual Studio 2022 (C++ x64 Native DLL)  
+**Repository:** https://github.com/jarellv2/CactusMcCoy_Prototype  
+**Video Report:** coming soon
 
 ---
 
 ## 1. Group Formation & Contributions
-* **Name:** Jarell Igene (Student ID: 100980195)
-* **Role:** Lead Engine Programmer, Systems Architect, & Level Designer
-* **Contribution Percentage:** 100%
-* **Declaration:** I, Jarell Igene, confirm that I completed 100% of the code implementation, native C++ DLL development, Unity scene design, and documentation for this submission.
+- **Name:** Jarell Igene (Student ID: 100980195)
+- **Role:** Lead Engine Programmer, Systems Architect, & Level Designer
+- **Contribution Percentage:** 100%
+- **Declaration:** I, Jarell Igene, confirm that I completed 100% of the code implementation, native C++ DLL integration, design pattern architecture, performance profiling, Unity scene design, and documentation for this final project submission.
 
-### Strategy & Roles
-To maximize development efficiency, I structured this project as an individual vertical slice aligned with my GDW portfolio assignment. My strategy divided the workload into three phases: (1) core physics and Command input, (2) Factory projectile spawning and C++ DLL integration, and (3) Singleton state management. I acted as the sole programmer and designer, utilizing GitHub for version control and modular pattern implementation.
+### Interactive Media Scenario
+This project is a 2D side scrolling action platformer prototype, designed as a combat and movement tester for modular game engine architecture. The player navigates platforms and a ramp, avoids a death pit, fights patrolling/chasing enemies using Single or 3-round Burst fire (damage calculated with a native C++ DLL), collects a gold key, and reaches the locked exit door to complete the level.
 
-### Gantt Chart
-```mermaid
-gantt
-    title INFR 3110U Project Progression Schedule
-    dateFormat  YYYY-MM-DD
-    section Phase 1: Core & Input
-    2D Physics & Level Geometry         :done, p1, 2026-09-28, 7d
-    Command Pattern (Input & Actions)   :done, p2, 2026-10-05, 7d
-    section Phase 2: Combat & DLL
-    C++ Native DLL & Wrapper Setup      :done, p3, 2026-10-12, 6d
-    Factory Pattern (Projectile Spawner):done, p4, 2026-10-18, 5d
-    section Phase 3: State & Polish
-    Singleton GameManager & OnGUI HUD   :done, p5, 2026-10-23, 4d
-    GitHub Release Build & Video Report :done, p6, 2026-10-29, 2d
-```
+**Controls:**
+- **A / D (or Arrow Keys):** Move Left / Right
+- **W / Space:** Jump
+- **J / Left Click:** Shoot
+- **Q:** Toggle Single / Burst Fire Mode (C++ DLL Damage Scaling)
+- **Z:** Undo Last Command (Jump or Fire Mode Switch)
+- **P:** Toggle Object Pooling (Optimized) vs. Instantiate/Destroy (Unoptimized)
+- **T:** Run 500-Bullet Stress Test Benchmark
 
 ---
 
-## 2. Interactive Media Scenario
-The interactive scenario is a 2D side-scrolling action-platformer prototype. The purpose is to provide a combat and traversal testbed demonstrating modular engine architecture. The player must navigate platforms, avoid a fatal hazard pit, defeat patrolling enemies using single or burst fire, collect a gold key, and reach the locked exit door. Core mechanics include 2D rigidbody movement, impulse jumping, shooting, and toggling fire modes (which scales damage via the C++ DLL). The game ends when the player unlocks the door (Victory) or loses all HP (Game Over).
+## 2. Game Design Pattern Improvements (From Assignment 1)
 
-*(Note: See repository root for `SceneAnnotated.png` outlining the Player, Enemies, Bullet, Key, Door, and Hazard)*
+| System / Script | Assignment 1 Implementation | Final Project Improvement | Why It Was Made |
+| :--- | :--- | :--- | :--- |
+| **Native C++ Plugin (`MyPlugin.cs`)** | Imported `GetDamage`/`SetDamage` which silently failed inside a `try/catch` and fell back to a hardcoded `25`. | Updated `[DllImport("CactusPlugin")]` to bind directly to the exported `CalculateWeaponDamage(int, int)` function with live `[C++ DLL]` verification on the HUD. | Ensures native C++ cross-language marshaling actually executes at runtime when toggling fire modes (`25` vs `50` damage). |
+| **Command Pattern (`PlayerController.cs`)** | Basic `ICommand` with `Execute(PlayerController)` only; no history or rollback. | Upgraded to abstract `Command` with `Execute()` and `Undo()`, paired with a dedicated `CommandInvoker` history `Stack<Command>` bound to `[Z]`. | Decouples input invocation from execution while enabling undo/rollback of jumps and fire-mode switches. |
+| **Singleton (`GameManager.cs`)** | Monolithic manager storing session state AND rendering the entire `OnGUI()` HUD directly every frame. | Converted `GameManager` into an Observer `Subject` and moved all HUD rendering out into `HUDController`. | Eliminates tight coupling between core game rules and UI presentation. |
+| **Factory (`ProjectileFactory.cs`)** | Called raw `Instantiate(bulletPrefab)` on every shot and `Destroy(b, 2f)` on timeout/impact. | Upgraded into a pooled Factory backed by `UnityEngine.Pool.ObjectPool<Bullet>` with runtime profiling hooks. | Prevents repetitive heap allocations and Garbage Collector spikes during burst combat. |
 
----
-
-## 3. Singleton Design Pattern
-
-* **Implementation:** `GameManager.cs` uses a `public static GameManager Instance` initialized in `Awake()`. It tracks global session state (`playerHealth`, `hasKey`, `isGameOver`) and renders the `OnGUI()` HUD.
-* **Justification & Benefit:** Centralizing session state keeps objective triggers (Key, Door, Hazard) from needing expensive `FindObjectOfType` calls, while keeping weapon logic decoupled in the Player/Factory to avoid a monolithic "God object".
-
-```mermaid
-classDiagram
-    class GameManager {
-        <<Singleton>>
-        -static Instance : GameManager
-        +TakeDamage(int dmg) void
-        +CollectKey() void
-        +CompleteLevel() void
-    }
-```
+*(See repository screenshots for before and after visual evidence of the HUD, Enemy AI, and Unity Profiler comparisons.)*
 
 ---
 
-## 4. Command Design Pattern
+## 3. Optimization Design Patterns (Object Pool & Dirty Flag)
 
-* **Implementation:** An abstract `ICommand` base class defines `Execute(PlayerController player)`. Concrete classes (`JumpCommand`, `ShootCommand`, `SwitchFireModeCommand`) encapsulate the actions.
-* **Justification & Benefit:** Encapsulating player actions decouples input polling from physics/combat logic, adhering to the Single Responsibility principle and allowing for future input remapping or replay logging.
+### Object Pooling (`ProjectileFactory.cs` & `Bullet.cs`)
+- **How It Was Implemented:** `ProjectileFactory` integrates Unity's `UnityEngine.Pool.ObjectPool<Bullet>` (`IObjectPool<Bullet>`) using the four lifecycle callbacks: `CreatedPooledItem`, `OnTakeFromPool`, `OnReturnedToPool`, and `OnDestroyPoolObject`. At startup (`Awake`), `PrewarmPool(500)` pre-allocates 500 bullets into an inactive container. When firing, `Pool.Get()` activates and initializes a bullet; when its `SelfDestruct()` timer expires or it hits an enemy, `Bullet.ReturnToPool()` calls `Pool.Release(this)` and resets its state in `OnDisable()`.
+- **Why & Benefit:** In a side-scrolling shooter with 3-round burst fire, calling `Instantiate()` and `Destroy()` constantly fragments memory and triggers Garbage Collection frame hitches. Pre-allocating and recycling bullets keeps runtime allocations near zero and stabilizes frame pacing.
 
-```mermaid
-classDiagram
-    class ICommand {
-        <<abstract>>
-        +Execute(PlayerController player)* void
-    }
-    class JumpCommand
-    class ShootCommand
-    class PlayerController
-    ICommand <|-- JumpCommand
-    ICommand <|-- ShootCommand
-    PlayerController --> ICommand : invokes Execute()
-```
-
----
-
-## 5. Factory Design Pattern
-
-* **Implementation:** The abstract creator `ProjectileSpawner` declares `CreateBullet()`. The concrete `ProjectileFactory` overrides this to instantiate the prefab, configure DLL-calculated damage, and handle 3-round burst coroutines.
-* **Justification & Benefit:** Separating projectile instantiation from the Player ensures the spawner strictly handles object creation, keeping bullet logic independent of the global game state.
-
-```mermaid
-classDiagram
-    class ProjectileSpawner {
-        <<abstract>>
-        +CreateBullet(Vector2 pos, float dir, int damage)* Bullet
-    }
-    class ProjectileFactory {
-        +SpawnShot(Vector2 pos, float dir, bool burstMode, int damage) void
-    }
-    ProjectileSpawner <|-- ProjectileFactory
-```
-
----
-
-## 6. Native C++ Plugin / DLL
-
-* **Implementation:** Built as an x64 DLL (`CactusPlugin.dll`) using the two-wrapper architecture taught in lecture: a C++ `WeaponObject` wrapped by C-linkage `extern "C"` functions, which is then imported into Unity via a static C# `MyPlugin` wrapper using `[DllImport]`.
-* **Justification & Benefit:** Offloading weapon damage math to a native C++ binary demonstrates cross-language marshaling and allows combat balance tuning by swapping the `.dll` without recompiling the Unity executable.
+### Dirty Flag (`HUDController.cs`)
+- **How It Was Implemented:** `HUDController` maintains a boolean `_isDirty` flag and cached HUD strings (`_cachedHealthLabel`, `_cachedWeaponLabel`, `_cachedModeLabel`, `_cachedKeyLabel`). `SetDirty()` is only triggered when `Notify(Subject)` receives an update from `GameManager`. Inside `Update()`, strings are only rebuilt when `_isDirty == true`, then cleared back to `false`.
+- **Why & Benefit:** Avoids allocating new concatenated strings every frame during `Update()`/`OnGUI()` when player stats haven't changed.
 
 ```mermaid
 flowchart TD
-    Start([Action]) --> CallCS[MyPlugin C# Wrapper]
-    CallCS --> PInvoke[DllImport CactusPlugin]
-    PInvoke --> CWrap[extern C Wrapper]
-    CWrap --> Calc[WeaponObject Math]
+    A["Player Fires or Stress Test [T]"] --> B["ProjectileFactory.CreateBullet()"]
+    B --> C{"useObjectPooling?"}
+    C -- "Yes (Optimized)" --> D["Pool.Get() -> OnTakeFromPool()"]
+    D --> E["SetActive(true) & Bullet.Initialize()"]
+    E --> F["Bullet Travels"]
+    F --> G{"Hit Enemy or Lifetime <= 0?"}
+    G -- "Yes" --> H["Bullet.ReturnToPool() -> Pool.Release()"]
+    H --> I["OnReturnedToPool() -> SetActive(false) & ResetBullet()"]
+    I --> J["Ready for Reuse in Pool"]
+    C -- "No (Unoptimized)" --> K["Instantiate(bulletPrefab)"]
+    K --> L["Bullet Travels -> Destroy(gameObject)"]
 ```
 
 ---
 
-## 7. References
-* Baron, D. (2021). *Game Development Patterns with Unity 2021* (2nd ed.). Packt Publishing.
-* Nystrom, R. (2014). *Game Programming Patterns*. Genever Benning.
-* Unity Technologies. (2026). *Native Plug-ins*. Unity Manual.
-* Vine, M. (2026). *INFR 3110U Lectures 03 & 06*. Ontario Tech University.
+## 4. Observer & State Patterns
+
+### Observer Pattern (`Subject.cs`, `Observer.cs`, `GameManager.cs`, `HUDController.cs`, `AchievementObserver.cs`)
+- **How It Was Implemented:** Follows a classic one-to-many Subject/Observer architecture. Abstract `Subject` maintains an `ArrayList` of observers with `Attach()`, `Detach()`, and `NotifyObservers()`. `GameManager` inherits from `Subject`, attaches two independent `Observer` components (`HUDController` and `AchievementObserver`) in `OnEnable()`, and detaches them in `OnDisable()` to prevent memory leaks. Whenever health, weapon mode, kills, key status, or win/loss state changes, `GameManager` calls `NotifyObservers()`.
+- **Why & Benefit:** `GameManager` never directly calls UI or achievement methods—it simply announces that game state changed. Both `HUDController` (updating HUD + low-health warning + live event log) and `AchievementObserver` (unlocking *First Blood*, *Key Master*, and *Stage Clear*) react independently, making it easy to add audio or VFX observers later without modifying `GameManager`.
+
+```mermaid
+classDiagram
+    class Subject {
+        <<abstract>>
+        -ArrayList _observers
+        #Attach(Observer)
+        #Detach(Observer)
+        #NotifyObservers()
+    }
+    class Observer {
+        <<abstract>>
+        +Notify(Subject)*
+    }
+    class GameManager {
+        +CurrentHealth : int
+        +WeaponDamage : int
+        +HasKey : bool
+        +EnemiesDefeated : int
+        +TakeDamage(int)
+        +CollectKey()
+        +CompleteLevel()
+    }
+    class HUDController {
+        -bool _isDirty
+        +Notify(Subject)
+        -SetDirty()
+        -OnGUI()
+    }
+    class AchievementObserver {
+        -string _latestAchievement
+        +Notify(Subject)
+        -OnGUI()
+    }
+
+    Subject <|-- GameManager
+    Observer <|-- HUDController
+    Observer <|-- AchievementObserver
+    Subject o-- Observer : notifies
+```
+
+### State Pattern (`EnemyPatrol.cs`, `EnemyPatrolState.cs`, `EnemyChaseState.cs`, `EnemyDeadState.cs`)
+- **How It Was Implemented:** Enemies use an `IEnemyState` interface (`Handle(EnemyPatrol)`) managed by an `EnemyStateContext` (`CurrentState`, `Transition(IEnemyState)`). Each behavior (`EnemyPatrolState`, `EnemyChaseState`, `EnemyDeadState`) is encapsulated in its own `MonoBehaviour` state class attached in `Start()`. `EnemyPatrol.CanDetectPlayer()` checks both horizontal range and vertical platform height (`maxVerticalDetect`) so enemies only chase players on the same platform without clipping through walls.
+- **Why & Benefit:** Eliminates messy, hard-to-scale `if/else` or `switch` blocks in `EnemyPatrol.Update()`. Each state has its own movement and color tint (default color in `Patrol`, red tint in `Chase`, deactivation + kill notification in `Dead`), making new states (e.g., Attack or Stunned) trivial to add.
+
+```mermaid
+stateDiagram-v2
+    [*] --> EnemyPatrolState : Start()
+    EnemyPatrolState --> EnemyChaseState : Player on same level & within chaseRange
+    EnemyChaseState --> EnemyPatrolState : Player leaves loseRange or platform
+    EnemyPatrolState --> EnemyDeadState : Health <= 0
+    EnemyChaseState --> EnemyDeadState : Health <= 0
+    EnemyDeadState --> [*] : NotifyEnemyDefeated() & SetActive(false)
+```
+
+---
+
+## 5. Performance Profiling
+
+### Methodology (`ProjectileFactory.RunStressTest()`)
+To measure the exact impact of Object Pooling, `ProjectileFactory` provides a live toggle (`[P]`) between **Unoptimized (`Instantiate`/`Destroy`)** and **Optimized (`ObjectPool<Bullet>`)**, plus a stress-test trigger (`[T]`) that spawns **500 bullets** in a single frame. Both paths are wrapped in `UnityEngine.Profiling.Profiler.BeginSample()` / `EndSample()` markers alongside `System.Diagnostics.Stopwatch` and `GC.GetTotalMemory()` measurements for live Unity Profiler inspection.
+
+```mermaid
+flowchart TD
+    A["Open Unity Profiler (CPU + Memory)"] --> B["Press [P] to Select Spawn Mode"]
+    B --> C["Press [T] -> RunStressTest(500 Bullets)"]
+    C --> D["Start Stopwatch & Profiler.BeginSample()"]
+    D --> E{"Mode?"}
+    E -- "Unoptimized" --> F["500x Instantiate() -> Later 500x Destroy()"]
+    E -- "Object Pool" --> G["500x Pool.Get() -> Later 500x Pool.Release()"]
+    F --> H["Profiler.EndSample() & Record Frame ms / GC"]
+    G --> H
+    H --> I["Compare CPU Frame Spikes in Unity Profiler"]
+```
+
+### Benchmark Results (500-Bullet Single-Frame Stress Test)
+
+| Metric | Unoptimized (`Instantiate` / `Destroy`) | Optimized (`UnityEngine.Pool.ObjectPool`) | Improvement |
+| :--- | :--- | :--- | :--- |
+| **Steady-State Spawn Time (`Stopwatch`)** | **25.88 ms** | **7.85 ms** | **~70% faster (3.3x speedup)** |
+| **Peak Unoptimized Spike (Cold/GC)** | **240.44 ms** | **7.85 ms** | **~97% reduction (30x faster)** |
+| **60 FPS Frame Budget (`16.67 ms`)** | Exceeds budget (drops below 40 FPS) | Stays within budget (> 60 FPS) | Eliminates combat stutter |
+| **Object Lifecycle** | Allocates & destroys 500 GameObjects | Recycles 500 prewarmed instances (`SetActive`) | Zero runtime heap churn |
+
+*(In-game Profiler captures and live demonstration are included in the repository and video report.)*
+
+---
+
+## 6. References & Third-Party Acknowledgments
+- Baron, D. (2021). *Game Development Patterns with Unity 2021* (2nd ed.). Packt Publishing. https://github.com/PacktPublishing/Game-Development-Patterns-with-Unity-2021-Second-Edition (Observer, State, and Object Pool Unity architectural structures adapted for this prototype).
+- Nystrom, R. (2014). *Game Programming Patterns*. Genever Benning. https://gameprogrammingpatterns.com/ (Command, Observer, State, and Dirty Flag design theory).
+- Refactoring.Guru. (2026). *Behavioral Design Patterns: Command, Observer, State*. https://refactoring.guru/design-patterns
+- Unity Technologies. (2026). *Unity Documentation: Native Plug-ins, UnityEngine.Pool.ObjectPool<T>, and Unity Profiler*. https://docs.unity3d.com/
+- Vine, M. (2026). *INFR 3110U Lectures 03, 06, 08, 09, & 11*. Ontario Tech University.
