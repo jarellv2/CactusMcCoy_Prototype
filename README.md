@@ -7,7 +7,7 @@ Game Engine Design & Implementation
 ---
 
 ## 1. Group Formation & Contributions
-- **Name:** Jarell Igene (Student ID: 100980195)
+- **Name:** Jarell Igene 
 - **Role:** Lead Engine Programmer, Systems Architect, & Level Designer
 - **Contribution Percentage:** 100%
 - **Declaration:** I, Jarell Igene, confirm that I completed 100% of the code implementation, native C++ DLL integration, design pattern architecture, performance profiling, Unity scene design, and documentation for this final project submission.
