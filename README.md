@@ -1,15 +1,9 @@
-# INFR 3110U - Game Engine Design & Implementation: Final Project
+Game Engine Design & Implementation
 
 **Project Title:** Cactus McCoy Prototype  
 **Engine:** Unity 6 (2D Built-In Render Pipeline) & Visual Studio 2022 (C++ x64 Native DLL)  
 **Repository:** https://github.com/jarellv2/CactusMcCoy_Prototype  
 **Video Report:** https://youtu.be/RA74nvqvw9M
-
-**Video report malfunction required READme update**
-
-**Video Malfunction : https://youtu.be/4EGsvGGwUe8
-
-**Look at readme history**
 ---
 
 ## 1. Group Formation & Contributions
